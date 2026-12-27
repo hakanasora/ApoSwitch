@@ -49,6 +49,7 @@ internal static partial class Checks
             if (all || args.Contains("--menu-checks"))
             {
                 MenuChecks();
+                SampleRateChecks();
                 WindowsReliabilityChecks();
             }
             if (all || args.Contains("--debug-checks"))

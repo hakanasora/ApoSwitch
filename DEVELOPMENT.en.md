@@ -59,13 +59,15 @@ Startup is off by default and uses the current-user `HKCU\Software\Microsoft\Win
 
 The real device source follows the Core Audio default multimedia playback endpoint. Device notifications, five-second polling, menu opening and pre-application queries refresh the state. It checks APO effects registration for LFX/GFX, SFX/MFX and SFX/EFX. This does not guarantee an effective audio processing chain; exclusive playback or disabled effects do not mean APO is uninstalled.
 
+On APO-enabled endpoints, shared-mode sample-rate switching reads the active format via `PKEY_AudioEngine_DeviceFormat` → `PKEY_AudioEngine_OEMFormat` → `IAudioClient::GetMixFormat`, and probes supported candidates on a background thread using exclusive-mode `IAudioClient::IsFormatSupported` (`ppClosestMatch` set to `NULL`). It distinguishes `wBitsPerSample` from `wValidBitsPerSample`, keeps the highest valid bit depth per sample rate, and caches results per endpoint and channel layout so opening the menu never blocks and exclusive borrowing does not evict cached formats. `OnPropertyValueChanged` filters to friendly name, format keys and APO registration slots on the active endpoint. Switching calls `IPolicyConfig::SetDeviceFormat`, treats the already-active format as a no-op, and rejects stale-endpoint or mismatched-channel-layout selections. Sample-rate switching is disabled whenever APO is not installed or the endpoint is unavailable.
+
 The production entry point references only the core library, without a simulation dependency, simulation argument or named-pipe server entry point. The separate debug host links shared UI source and injects an `IDeviceStateSource`, reusing configuration and cycle logic. Both tray hosts share a single-instance mutex.
 
 To use the debugging tools:
 
 1. Exit the production tray and run `ApoSwitch.DeviceSimulator.exe`.
 2. Click **启动调试托盘 → 连接** to launch and connect to `ApoSwitch.Debug.exe` in the same directory.
-3. Select APO installed, APO not installed, no playback device or detection failure, or restore real detection.
+3. Select APO installed, APO not installed, no playback device or detection failure, choose a simulated current sample rate when APO is installed, or restore real detection.
 
 The simulator connects through a current-user-only local named pipe. Overrides stay in memory; disconnecting or restarting restores real detection. The tools share the installed desktop runtime, and startup still targets production.
 
@@ -85,7 +87,7 @@ dotnet run --project tests/ApoSwitch.Checks -c Release -- --tray-check
 dotnet run --project tests/ApoSwitch.Checks -c Release -- --simulator-check
 ```
 
-`--device-check` queries real Core Audio read-only. `--core-checks`, `--menu-checks` and `--debug-checks` run individual logic groups. Actual audio-service restart recovery and audible results still require real-world acceptance; a successful ordinary query does not verify those failure scenarios.
+`--device-check` queries real Core Audio read-only (including current format and background sample-rate probing). `--tray-check` covers double-click cycling, sample-rate switching and stale-endpoint rejection. `--core-checks`, `--menu-checks` and `--debug-checks` run individual logic groups. Actual audio-service restart recovery and audible results still require real-world acceptance; a successful ordinary query does not verify those failure scenarios.
 
 `-LiveConfigChecks` briefly changes the real APO configuration and restores the original bytes. Use it only when explicitly needed, never as part of routine documentation validation.
 

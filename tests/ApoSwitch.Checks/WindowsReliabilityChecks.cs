@@ -58,6 +58,27 @@ internal static partial class Checks
             source.Refresh();
             source.Refresh();
             Assert(source.Current.Availability != DeviceAvailability.Error, "真实设备连续查询成功（只读）");
+            if (source.Current.Availability == DeviceAvailability.Installed)
+            {
+                for (int i = 0; i < 40 && source.Current.AudioFormats.Status == SampleRateProbeStatus.Probing; i++)
+                {
+                    Thread.Sleep(50);
+                    source.Refresh();
+                }
+                var audio = source.Current.AudioFormats;
+                Assert(audio.Current is not null && audio.Current.SampleRateHz > 0 && audio.Current.Channels > 0,
+                    "真实设备读取到当前音频格式：" + audio.Current?.Label);
+                Assert(audio.Status is SampleRateProbeStatus.Ready or SampleRateProbeStatus.DeviceInUse,
+                    "真实设备后台采样率探测完成：" + audio.Status + $" ({audio.SupportedFormats.Count} 项)");
+                if (audio.Status == SampleRateProbeStatus.Ready)
+                {
+                    Assert(audio.SupportedFormats.Count > 0
+                        && audio.SupportedFormats.Select(f => f.SampleRateHz).Distinct().Count() == audio.SupportedFormats.Count,
+                        "真实设备探测结果按采样率去重且仅保留最高位深");
+                    if (audio.Current is not null && !audio.Current.IsMixFormatFallback)
+                        Assert(!source.SetAudioFormat(audio.Current), "真实设备选择当前激活格式为安全无操作");
+                }
+            }
             source.Dispose();
             var state = source.Current;
             int notifications = 0;

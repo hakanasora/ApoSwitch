@@ -37,6 +37,7 @@ After successful automatic discovery, the menu reads **配置文件已自动识�
 | --- | --- |
 | Open the menu | Left-click or right-click the tray icon |
 | Apply a preset immediately | Click its name at the top of the menu |
+| Switch default playback sample rate | Hover over the current format under **采样率** (for example `32-bit, 96 kHz`) and pick a target rate |
 | Choose cycle members | Check presets in **循环以下配置**; the menu stays open for consecutive selections |
 | Switch to the next member | Double-click the tray icon; cycling follows their order in the main configuration |
 | Change the main file | Hover over **配置文件已自动识别** or **配置文件位置**, then choose **手动配置 config.txt…**; **恢复自动定位** restores automatic discovery |
@@ -57,7 +58,7 @@ A left-click waits for the system double-click interval before opening the menu 
 | Blocked symbol with an EQ badge | APO is not installed on the default playback device; the tooltip reads “当前设备不适用” (current device is not applicable) |
 | Yellow warning | No playback device, a detection failure, or a configuration read error; open the menu for details |
 
-When the device is unavailable, direct application and double-click switching are disabled. Cycle settings, configuration location, startup and exit remain accessible. Hover over the icon to see the current preset or device state; the menu's error group also identifies the device. The menu and icons follow the system light/dark theme and display scaling.
+When the device is unavailable, direct application, sample-rate switching and double-click switching are disabled. Cycle settings, configuration location, startup and exit remain accessible. Hover over the icon to see the current preset, sample rate (when APO is installed), or device state; the menu's error group also identifies the device. The sample-rate submenu keeps the highest valid bit depth per supported sample rate (for example `32-bit, 96 kHz`). The menu and icons follow the system light/dark theme and display scaling.
 
 ## Frequently asked questions
 

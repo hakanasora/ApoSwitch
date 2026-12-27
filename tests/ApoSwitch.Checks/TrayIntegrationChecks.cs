@@ -21,8 +21,8 @@ internal static partial class Checks
         var device = new MutableDeviceSource();
         using var context = new TrayApplication(_ => device, configuration: workspace);
         var icon = (NotifyIcon)typeof(TrayApplication).GetField("tray", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(context)!;
-        Assert(icon.Text.StartsWith("One") && workspace.Document!.Presets.Count(p => p.IsEnabled) == 1,
-            "托盘上下文启动只读取隔离配置并显示当前项");
+        Assert(icon.Text.StartsWith("One") && icon.Text.Contains("96 kHz") && workspace.Document!.Presets.Count(p => p.IsEnabled) == 1,
+            "托盘上下文启动只读取隔离配置并显示当前项和采样率");
         byte[] nested = File.ReadAllBytes(one);
 
         void DoubleClick()
@@ -54,6 +54,24 @@ internal static partial class Checks
         byte[] emptyCycle = File.ReadAllBytes(path);
         DoubleClick();
         Assert(File.ReadAllBytes(path).SequenceEqual(emptyCycle), "真实托盘空循环不写入");
+
+        var switchSampleRate = typeof(TrayApplication).GetMethod("SwitchSampleRate", BindingFlags.Instance | BindingFlags.NonPublic,
+            [typeof(AudioFormat), typeof(string)])!;
+        var rate192 = device.Current.AudioFormats.SupportedFormats.Single(f => f.SampleRateHz == 192000);
+        switchSampleRate.Invoke(context, [rate192, null]);
+        Assert(device.SetFormatCount == 1 && device.Current.AudioFormats.Current == rate192 && icon.Text.Contains("192 kHz"),
+            "托盘采样率切换更新设备格式并刷新托盘提示");
+        switchSampleRate.Invoke(context, [rate192, null]);
+        Assert(device.SetFormatCount == 1, "重复选择当前已激活采样率为无操作");
+        var rate48 = new AudioFormat(48000, 32, 32, 2, 3);
+        switchSampleRate.Invoke(context, [rate48, "other-endpoint"]);
+        Assert(device.SetFormatCount == 1 && device.Current.AudioFormats.Current == rate192,
+            "默认播放设备在菜单打开期间切换后，拒绝将旧设备采样率应用到新设备");
+        device.Set(DeviceAvailability.NotInstalled);
+        Application.DoEvents();
+        switchSampleRate.Invoke(context, [rate48, null]);
+        Assert(device.SetFormatCount == 1, "未安装APO设备上采样率切换不执行");
+
         context.Dispose();
         context.Dispose();
         Application.DoEvents();
@@ -62,12 +80,38 @@ internal static partial class Checks
 
     private sealed class MutableDeviceSource : IDeviceStateSource
     {
-        public DeviceState Current { get; private set; } = new(DeviceAvailability.Installed, "隔离测试设备");
+        private static readonly AudioFormat[] Formats =
+        [
+            new(48000, 32, 32, 2, 3),
+            new(96000, 32, 32, 2, 3),
+            new(192000, 32, 32, 2, 3)
+        ];
+        private AudioFormat activeFormat = Formats[1];
+        public DeviceState Current { get; private set; } = new(DeviceAvailability.Installed, "隔离测试设备", "test-endpoint",
+            SampleRates: new SampleRateSnapshot(Formats[1], Formats, SampleRateProbeStatus.Ready));
         public event EventHandler? Changed;
         public int RefreshCount { get; private set; }
+        public int SetFormatCount { get; private set; }
         public int DisposeCount { get; private set; }
-        public void Set(DeviceAvailability state) { Current = new(state, "隔离测试设备"); Changed?.Invoke(this, EventArgs.Empty); }
+        public void Set(DeviceAvailability state)
+        {
+            var sampleRates = state == DeviceAvailability.Installed
+                ? new SampleRateSnapshot(activeFormat, Formats, SampleRateProbeStatus.Ready)
+                : SampleRateSnapshot.Empty;
+            Current = new(state, "隔离测试设备", state == DeviceAvailability.NoDevice ? null : "test-endpoint", SampleRates: sampleRates);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
         public void Refresh() => RefreshCount++;
+        public bool SetAudioFormat(AudioFormat format)
+        {
+            if (!Current.CanApply || AudioFormatSelector.IsSameDeviceFormat(format, activeFormat))
+                return false;
+            SetFormatCount++;
+            activeFormat = format;
+            Current = Current with { SampleRates = new SampleRateSnapshot(activeFormat, Formats, SampleRateProbeStatus.Ready) };
+            Changed?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
         public void Dispose() => DisposeCount++;
     }
 }

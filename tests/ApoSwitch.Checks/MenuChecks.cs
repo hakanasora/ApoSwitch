@@ -14,6 +14,19 @@ internal static partial class Checks
             Assert(menu[1].Text == "-", "标题独立分组：" + state);
             Assert(menu.Where(e => config.Presets.Any(p => p.Name == e.Text)).All(e => e.Enabled == (state == DeviceAvailability.Installed)),
                 "一级应用菜单门控：" + state);
+            int rateHeaderIndex = -1;
+            for (int i = 0; i < menu.Count; i++)
+            {
+                if (menu[i].Text == "采样率") { rateHeaderIndex = i; break; }
+            }
+            Assert(rateHeaderIndex > 0 && rateHeaderIndex + 2 < menu.Count, "采样率标题存在且有分组边界：" + state);
+            Assert(menu[rateHeaderIndex - 1].Text == "-" && menu[rateHeaderIndex + 2].Text == "-",
+                "采样率分组上下均有分隔线：" + state);
+            Assert(!menu[rateHeaderIndex].Enabled && menu[rateHeaderIndex].Children is null,
+                "采样率标题灰色不可点击：" + state);
+            var sampleRate = menu[rateHeaderIndex + 1];
+            Assert(sampleRate.Children is not null && sampleRate.Enabled == (state == DeviceAvailability.Installed),
+                "采样率子菜单门控与APO一致：" + state);
             var cycle = menu.Single(e => e.Text == "循环以下配置");
             Assert(cycle.Children!.All(e => e.ToggleChecked is not null), "循环条目使用常驻勾选：" + state);
             Assert(cycle.Enabled && cycle.Children!.All(e => e.Enabled) && menu.Single(e => e.Text == "开机自启动").Enabled,

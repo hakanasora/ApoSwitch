@@ -3,8 +3,9 @@ namespace ApoSwitch.Core;
 public enum DeviceAvailability { Installed, NotInstalled, NoDevice, Error }
 
 public sealed record DeviceState(DeviceAvailability Availability, string Name = "", string? EndpointId = null,
-    string? Detail = null, bool IsSimulated = false)
+    string? Detail = null, bool IsSimulated = false, SampleRateSnapshot? SampleRates = null)
 {
+    public SampleRateSnapshot AudioFormats => SampleRates ?? SampleRateSnapshot.Empty;
     public bool CanApply => Availability == DeviceAvailability.Installed;
     public string StatusText => Availability switch
     {
@@ -21,4 +22,6 @@ public interface IDeviceStateSource : IDisposable
     DeviceState Current { get; }
     event EventHandler? Changed;
     void Refresh();
+    void RefreshForUser() => Refresh();
+    bool SetAudioFormat(AudioFormat format);
 }

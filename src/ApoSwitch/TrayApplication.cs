@@ -23,6 +23,7 @@ internal sealed class TrayApplication : ApplicationContext
     private string? configError => configuration.Error;
     private bool disposed;
     private bool menuOpen;
+    private bool switchingSampleRate;
     private bool suppressNextLeftMouseUp;
 
     public TrayApplication(Func<Action<Action>, IDeviceStateSource>? createDevice = null, bool debug = false,
@@ -129,7 +130,13 @@ internal sealed class TrayApplication : ApplicationContext
             };
         }
         if (debug) text += currentDevice.IsSimulated ? "\n调试模式 · 模拟设备" : "\n调试模式 · 真实设备";
-        if (!string.IsNullOrWhiteSpace(currentDevice.Name)) text += "\n" + currentDevice.Name;
+        string? ratePrefix = currentDevice.CanApply && currentDevice.AudioFormats.Current is { } currentFormat
+            ? currentFormat.SampleRateLabel
+            : null;
+        if (!string.IsNullOrWhiteSpace(currentDevice.Name))
+            text += "\n" + (ratePrefix is null ? currentDevice.Name : $"{ratePrefix} · {currentDevice.Name}");
+        else if (ratePrefix is not null)
+            text += "\n" + ratePrefix;
         text = text.Length > 63 ? text[..62] + "…" : text;
         if (tray.Text != text) tray.Text = text;
     }
@@ -146,11 +153,12 @@ internal sealed class TrayApplication : ApplicationContext
         menuOpen = true;
         try
         {
-            device.Refresh();
+            device.RefreshForUser();
             ReloadConfig();
+            string? menuEndpointId = device.Current.EndpointId;
             var entries = TrayMenuBuilder.Build(device.Current, config, configError, settings, debug,
                 WindowsSettings.AutoStartEnabled, Apply, ToggleCycle, ToggleAutoStart, ExitThread,
-                ChooseConfigFile, RestoreAutomaticConfig);
+                ChooseConfigFile, RestoreAutomaticConfig, format => SwitchSampleRate(format, menuEndpointId));
             using var menu = new NativeMenu(entries);
             menu.Show(owner.Handle, Cursor.Position);
         }
@@ -172,6 +180,33 @@ internal sealed class TrayApplication : ApplicationContext
             ReloadConfig();
         }
         catch (Exception ex) { ReloadConfig(); ShowError("切换失败：" + ex.Message); }
+    }
+    private void SwitchSampleRate(AudioFormat format, string? expectedEndpointId = null)
+    {
+        if (switchingSampleRate || disposed) return;
+        switchingSampleRate = true;
+        try
+        {
+            device.Refresh();
+            var current = device.Current;
+            if (!current.CanApply) return;
+            if (expectedEndpointId is not null
+                && !string.Equals(current.EndpointId, expectedEndpointId, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdatePresentation();
+                ShowError("默认播放设备已切换，请重新打开菜单选择采样率。");
+                return;
+            }
+            if (device.SetAudioFormat(format))
+                UpdatePresentation();
+        }
+        catch (Exception ex)
+        {
+            device.Refresh();
+            UpdatePresentation();
+            ShowError("采样率切换失败：" + ex.Message);
+        }
+        finally { switchingSampleRate = false; }
     }
     private bool ToggleCycle(string id)
     {

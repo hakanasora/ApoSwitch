@@ -59,13 +59,15 @@
 
 真实设备源跟随 Core Audio 默认多媒体播放设备，通过设备通知、5 秒轮询、菜单打开和应用前查询刷新。检测 APO 设备效果注册信息，覆盖 LFX/GFX、SFX/MFX、SFX/EFX；不据此保证实际音频处理链生效，独占播放或关闭音效也不等于未安装 APO。
 
+已安装 APO 的设备上，程序支持切换共享模式默认采样率：当前格式按 `PKEY_AudioEngine_DeviceFormat` → `PKEY_AudioEngine_OEMFormat` → `IAudioClient::GetMixFormat` 顺序读取；设备能力通过后台线程调用独占模式 `IAudioClient::IsFormatSupported` 探测（`ppClosestMatch` 传 `NULL`），区分 `wBitsPerSample` 与 `wValidBitsPerSample`，按每个采样率保留最高有效位深并按端点与声道布局缓存，避免打开菜单阻塞或独占占用时误清缓存。`OnPropertyValueChanged` 仅响应当前端点的名称、格式及 APO 槽位变更。切换通过 `IPolicyConfig::SetDeviceFormat` 执行，点击当前激活格式视为无操作，并在设备于菜单打开期间变更或声道布局不兼容时拒绝误写。未安装 APO 或设备不可用时，采样率分组随之禁用。
+
 正式入口只引用核心库，无模拟模块依赖、模拟参数或命名管道服务端入口。独立调试托盘链接共用 UI 源码并注入 `IDeviceStateSource`，共用配置读写与循环逻辑。两种托盘共用单实例锁。
 
 使用调试工具时：
 
 1. 退出正式托盘，运行 `ApoSwitch.DeviceSimulator.exe`。
 2. 点击 **启动调试托盘 → 连接**，启动并连接同目录的 `ApoSwitch.Debug.exe`。
-3. 选择已安装 APO、未安装 APO、没有播放设备或检测失败；也可恢复真实检测。
+3. 选择已安装 APO、未安装 APO、没有播放设备或检测失败，也可在已安装状态下选择模拟当前采样率或恢复真实检测。
 
 模拟通道为仅限当前用户的本地命名管道。模拟状态只存在内存，断开或重启恢复真实检测。调试工具需要共享桌面运行时，自启动仍指向正式程序。
 
@@ -85,7 +87,7 @@ dotnet run --project tests/ApoSwitch.Checks -c Release -- --tray-check
 dotnet run --project tests/ApoSwitch.Checks -c Release -- --simulator-check
 ```
 
-`--device-check` 只读查询真实 Core Audio；`--core-checks`、`--menu-checks`、`--debug-checks` 可单独运行逻辑组。实际音频服务重启和听感仍需真实环境验收，普通查询成功不能证明这些故障恢复场景已验证。
+`--device-check` 只读查询真实 Core Audio（含当前格式与后台采样率探测结果）；`--tray-check` 覆盖双击循环、采样率切换及菜单打开期间切换设备的防串写保护；`--core-checks`、`--menu-checks`、`--debug-checks` 可单独运行逻辑组。实际音频服务重启和听感仍需真实环境验收，普通查询成功不能证明这些故障恢复场景已验证。
 
 `-LiveConfigChecks` 会短暂切换真实 APO 配置并恢复原始字节，仅在明确需要时使用。日常文档检查不应运行它。
 

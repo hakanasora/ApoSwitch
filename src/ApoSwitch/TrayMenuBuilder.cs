@@ -6,7 +6,8 @@ internal static class TrayMenuBuilder
 {
     public static IReadOnlyList<MenuEntry> Build(DeviceState device, ConfigDocument? config, string? configError,
         UserSettings? settings, bool debug, bool autoStart, Action<string> apply, Func<string, bool> toggleCycle,
-        Action toggleAutoStart, Action exit, Action chooseConfigFile, Action restoreAutomaticConfig)
+        Action toggleAutoStart, Action exit, Action chooseConfigFile, Action restoreAutomaticConfig,
+        Action<AudioFormat>? switchSampleRate = null)
     {
         var entries = new List<MenuEntry> { new(debug ? "APO 切换器 · 调试模式" : "APO 切换器", false), MenuEntry.Separator };
         if (!device.CanApply || configError is not null)
@@ -30,6 +31,9 @@ internal static class TrayMenuBuilder
         }
         if (presets.Count == 0) entries.Add(new("未找到一级配置", false));
         entries.Add(MenuEntry.Separator);
+        entries.Add(new("采样率", Enabled: false));
+        entries.Add(BuildSampleRateEntry(device, switchSampleRate));
+        entries.Add(MenuEntry.Separator);
         var cycleEntries = presets.Select(p => new MenuEntry(p.Name, Checked: settings?.Contains(p.Id) == true,
             ToggleChecked: () => toggleCycle(p.Id))).ToList();
         if (cycleEntries.Count == 0) cycleEntries.Add(new("未找到一级配置", false));
@@ -46,6 +50,45 @@ internal static class TrayMenuBuilder
         entries.Add(new("开机自启动", Checked: autoStart, Action: toggleAutoStart));
         entries.Add(new("退出", Action: exit));
         return entries;
+    }
+
+    private static MenuEntry BuildSampleRateEntry(DeviceState device, Action<AudioFormat>? switchSampleRate)
+    {
+        if (!device.CanApply)
+            return new(device.StatusText, Enabled: false, Children: [new(device.StatusText, false)]);
+
+        var formats = device.AudioFormats;
+        var current = formats.Current;
+        string rowText = BuildSampleRateRowText(current);
+
+        if (formats.SupportedFormats.Count > 0)
+        {
+            var children = formats.SupportedFormats.Select(format =>
+            {
+                var selected = format;
+                return new MenuEntry(
+                    format.Label,
+                    Enabled: true,
+                    Checked: AudioFormatSelector.IsActiveFormat(format, current),
+                    Action: switchSampleRate is null ? null : () => switchSampleRate(selected));
+            }).ToList();
+            return new(rowText, Enabled: true, Children: children);
+        }
+
+        string statusText = formats.Status switch
+        {
+            SampleRateProbeStatus.Probing => "正在检测支持的采样率…",
+            SampleRateProbeStatus.DeviceInUse => "设备正被独占使用，暂无法检测",
+            _ => "未检测到可切换的采样率"
+        };
+        return new(rowText, Enabled: true, Children: [new(statusText, false)]);
+    }
+
+    private static string BuildSampleRateRowText(AudioFormat? current)
+    {
+        if (current is null) return "未检测到采样率";
+        if (current.IsMixFormatFallback) return current.SampleRateLabel;
+        return current.Label;
     }
 
     private static string SingleLineDetail(string text)

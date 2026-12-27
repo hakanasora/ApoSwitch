@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
+using ApoSwitch.Core;
 using ApoSwitch.DeviceDebug;
 
 namespace ApoSwitch.DeviceSimulator;
@@ -10,6 +11,8 @@ internal sealed class SimulatorForm : Form
 {
     private readonly Label status = new() { AutoSize = true, MaximumSize = new Size(520, 0), Text = "尚未连接" };
     private readonly TextBox deviceName = new() { Text = "模拟播放设备", Width = 300 };
+    private readonly ComboBox sampleRate = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300 };
+    private static readonly int[] SimulatorRatesHz = [44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000];
     private readonly List<Button> commands = [];
     private NamedPipeClientStream? pipe;
     private StreamReader? reader;
@@ -30,7 +33,7 @@ internal sealed class SimulatorForm : Form
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Microsoft YaHei UI", 9);
-        ClientSize = new Size(550, 510);
+        ClientSize = new Size(550, 560);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
@@ -48,6 +51,10 @@ internal sealed class SimulatorForm : Form
         layout.Controls.Add(connectionRow);
         layout.Controls.Add(new Label { AutoSize = true, Text = "模拟设备名称：" });
         layout.Controls.Add(deviceName);
+        layout.Controls.Add(new Label { AutoSize = true, Text = "模拟当前采样率（已安装 APO 时生效）：" });
+        foreach (int rate in SimulatorRatesHz) sampleRate.Items.Add(AudioFormat.FormatSampleRate(rate));
+        sampleRate.SelectedIndex = Array.IndexOf(SimulatorRatesHz, 96000);
+        layout.Controls.Add(sampleRate);
         foreach (var (label, state) in new[] { ("已安装 APO", "Installed"), ("未安装 APO", "NotInstalled"),
                      ("没有播放设备", "NoDevice"), ("检测失败", "Error"), ("恢复真实设备检测", "Real") })
         {
@@ -107,7 +114,10 @@ internal sealed class SimulatorForm : Form
         if (pipe?.IsConnected != true) await ConnectAsync();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(closingToken);
         timeout.CancelAfter(3000);
-        await writer!.WriteLineAsync(JsonSerializer.Serialize(new DeviceDebugMessage(state, deviceName.Text)).AsMemory(), timeout.Token);
+        int? selectedRate = state == "Installed" && sampleRate.SelectedIndex >= 0
+            ? SimulatorRatesHz[sampleRate.SelectedIndex]
+            : null;
+        await writer!.WriteLineAsync(JsonSerializer.Serialize(new DeviceDebugMessage(state, deviceName.Text, selectedRate)).AsMemory(), timeout.Token);
         string response = await DeviceDebugProtocol.ReadLineAsync(reader!, timeout.Token) ?? throw new IOException("托盘程序已断开。");
         DeviceDebugReply reply;
         try { reply = JsonSerializer.Deserialize<DeviceDebugReply>(response) ?? throw new IOException("托盘响应无效。"); }

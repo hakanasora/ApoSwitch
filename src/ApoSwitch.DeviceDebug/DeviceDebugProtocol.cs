@@ -7,7 +7,11 @@ using ApoSwitch.Core;
 namespace ApoSwitch.DeviceDebug;
 
 // The protocol intentionally contains no configuration or application commands.
-public sealed record DeviceDebugMessage(string State, string DeviceName = "模拟播放设备");
+public sealed record DeviceDebugMessage(
+    string State,
+    string DeviceName = "模拟播放设备",
+    int? SampleRateHz = null,
+    int[]? SupportedSampleRatesHz = null);
 public sealed record DeviceDebugReply(bool Ok, string Message);
 
 public static class DeviceDebugProtocol

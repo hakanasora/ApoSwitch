@@ -27,7 +27,14 @@ internal sealed class MenuPreview : Form
             var button = new Button { Text = label, Width = 230, Height = 34 };
             button.Click += (_, _) =>
             {
-                var state = new DeviceState((DeviceAvailability)states.SelectedIndex);
+                var availability = (DeviceAvailability)states.SelectedIndex;
+                var previewRates = availability == DeviceAvailability.Installed
+                    ? new SampleRateSnapshot(
+                        new AudioFormat(96000, 32, 32, 2, 3),
+                        [new(44100, 32, 32, 2, 3), new(48000, 32, 32, 2, 3), new(96000, 32, 32, 2, 3), new(192000, 32, 32, 2, 3)],
+                        SampleRateProbeStatus.Ready)
+                    : SampleRateSnapshot.Empty;
+                var state = new DeviceState(availability, SampleRates: previewRates);
                 var entries = TrayMenuBuilder.Build(state, config, null, settings, false, false, _ => { },
                     id => { if (settings.Contains(id)) settings.CyclePresetIds.Remove(id); else settings.CyclePresetIds.Add(id); return settings.Contains(id); }, () => { }, () => { }, () => { }, () => { });
                 using var menu = new NativeMenu(entries);

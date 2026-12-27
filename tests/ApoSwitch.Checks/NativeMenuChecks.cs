@@ -7,6 +7,7 @@ internal static partial class Checks
     private static void NativeMenuLifecycleChecks()
     {
         IReadOnlyList<MenuEntry> entries = [new("标题", false), MenuEntry.Separator,
+            new("禁用子菜单", Enabled: false, Children: [new("状态", false)]),
             new("子菜单", Children: [new("循环项", ToggleChecked: () => true)]), new("退出", Action: () => { })];
         using var process = Process.GetCurrentProcess();
         using (var warmup = new NativeMenu(entries)) { }

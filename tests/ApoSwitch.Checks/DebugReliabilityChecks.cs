@@ -93,6 +93,7 @@ internal static partial class Checks
         public DeviceState Current => new(DeviceAvailability.NotInstalled, "真实设备");
         public event EventHandler? Changed { add { } remove { } }
         public void Refresh() => RefreshCount++;
+        public bool SetAudioFormat(AudioFormat format) => false;
         public void Dispose() => DisposeCount++;
     }
 
